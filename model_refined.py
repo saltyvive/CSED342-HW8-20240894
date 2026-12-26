@@ -174,6 +174,9 @@
 #     finally:
 #         model.train(was_training)
 import torch
+
+from torch import nn
+
 from model import GPT as BaseGPT, train_step, generate
 from model_refined_config import GPTConfig
 
@@ -207,13 +210,48 @@ def cache_bonus(idx, logits):
     return count(one), count(two)
 
 
+# class GPT(BaseGPT):
+#     def forward(self, idx):
+#         logits = super().forward(idx)
+
+#         if self.config.cache_mode == "off" or idx.size(1) == 1:
+#             return logits
+
+#         b1, b2 = cache_bonus(idx, logits)
+
+#         return logits + b1 + b2
+
 class GPT(BaseGPT):
+    def __init__(self, config):
+        super().__init__(config)
+
+        if config.cache_mode not in ("off", "fixed", "gated"):
+            raise ValueError(config.cache_mode)
+
+        if config.cache_mode == "gated":
+            self.gate_w = nn.Parameter(
+                torch.zeros(config.n_embd, 2)
+            )
+            self.gate_b = nn.Parameter(torch.zeros(2))
+
     def forward(self, idx):
-        logits = super().forward(idx)
+        pos = torch.arange(idx.size(1), device=idx.device)
+
+        x = self.drop(self.wte(idx) + self.wpe(pos))
+
+        for block in self.blocks:
+            x = block(x)
+
+        logits = self.lm_head(x)
 
         if self.config.cache_mode == "off" or idx.size(1) == 1:
             return logits
 
         b1, b2 = cache_bonus(idx, logits)
 
-        return logits + b1 + b2
+        if self.config.cache_mode == "fixed":
+            return logits + b1 + b2
+
+        w = 2 * torch.sigmoid(x @ self.gate_w + self.gate_b)
+
+        return logits + w[..., :1] * b1 + w[..., 1:] * b2

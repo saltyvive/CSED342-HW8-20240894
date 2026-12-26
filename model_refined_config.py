@@ -11,5 +11,8 @@ class GPTConfig:
     n_embd: int = 256
     dropout: float = 0.1
 
-    cache_mode: str = "fixed"
+    # cache_mode: str = "fixed"
+    # pre_ln: bool = False
+
+    cache_mode: str = "gated"
     pre_ln: bool = False
