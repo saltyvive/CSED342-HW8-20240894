@@ -10,3 +10,6 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
+
+    cache_mode: str = "fixed"
+    pre_ln: bool = False
