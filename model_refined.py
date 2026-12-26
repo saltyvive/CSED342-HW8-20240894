@@ -234,13 +234,23 @@ class GPT(BaseGPT):
             )
             self.gate_b = nn.Parameter(torch.zeros(2))
 
+        if config.pre_ln:
+            self.ln_f = nn.LayerNorm(config.n_embd)
+
     def forward(self, idx):
         pos = torch.arange(idx.size(1), device=idx.device)
 
         x = self.drop(self.wte(idx) + self.wpe(pos))
 
         for block in self.blocks:
-            x = block(x)
+            if self.config.pre_ln:
+                x = x + block.attn(block.ln_1(x))
+                x = x + block.mlp(block.ln_2(x))
+            else:
+                x = block(x)
+
+        if self.config.pre_ln:
+            x = self.ln_f(x)
 
         logits = self.lm_head(x)
 
